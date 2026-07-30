@@ -1,0 +1,29 @@
+[package]
+name = "mrk-ir"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "On-the-wire `.mrk` codec for the mrk markup library"
+authors = ["Thiago Oliveira <thiago@signaes.com>"]
+license = "MIT"
+repository = "https://github.com/signaes/mrk-ir"
+keywords = ["markup", "wire-format", "codec"]
+categories = ["encoding", "template-engine"]
+
+[features]
+default = []
+# Pass-through to `mrk`'s `html` feature so a few round-trip tests can
+# use `mrk::html::Raw`. Has no effect on `mrk-ir`'s public API.
+html = ["mrk/html"]
+
+[dependencies]
+# mrk-ir depends on:
+#  - `mrk` for the data model types (Element, Node, Attribute, AttributeType)
+#  - `mrk-components` for the templated component AST (Component, Expr,
+#    MatchArm, WrappedAttribute) and to round-trip Component values.
+#
+# `mrk` is pulled from crates.io. `mrk-components` is referenced via a
+# path dependency until it ships to crates.io; swap to a version dep
+# once published.
+mrk = { version = "0.9", default-features = false }
+mrk-components = { path = "../mrk-components" }
