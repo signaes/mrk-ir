@@ -1,6 +1,6 @@
 [package]
 name = "mrk-ir"
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.85"
 description = "On-the-wire `.mrk` codec for the mrk markup library"
@@ -25,5 +25,5 @@ html = ["mrk/html"]
 # `mrk` is pulled from crates.io. `mrk-components` is referenced via a
 # path dependency until it ships to crates.io; swap to a version dep
 # once published.
-mrk = { version = "0.9", default-features = false }
-mrk-components = { path = "../mrk-components" }
+mrk = { version = "0.9", features = ["default"] }
+mrk-components = "0.0.1"

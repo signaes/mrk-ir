@@ -71,9 +71,6 @@ pub(crate) fn encode_element(e: &Element, depth: usize, out: &mut Vec<u8>) {
                 out.push(b'\n');
             }
             Node::Element(c) => encode_element(c, depth + 1, out),
-            Node::Expr(_) => {
-                unreachable!("Node::Expr must be resolved during Component::render, not during IR encoding")
-            }
         }
     }
 }
@@ -123,6 +120,16 @@ pub(crate) fn encode_expr(e: &Expr, depth: usize, out: &mut Vec<u8>) {
             out.extend_from_slice(b"K ");
             write_length_prefixed(s.as_ref(), out);
             out.push(b'\n');
+        }
+        Expr::Raw(s) => {
+            // The .mrk wire format does not (yet) define a token for
+            // `Expr::Raw` inside `Component` IR — `R` is reserved for
+            // `Node::Raw` in Element IR contexts (see
+            // `parse_n_unknown_token` in `tests.rs`). Encoding is a
+            // programming-error panic per this module's contract
+            // (encoder failures are panics, not `Result`s).
+            let _ = s;
+            panic!("Expr::Raw has no .mrk wire-format token; resolve it before encoding (e.g. via Component::render)")
         }
         Expr::Prop(key) => {
             out.extend_from_slice(b"P ");

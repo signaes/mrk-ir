@@ -10,14 +10,16 @@ checksum = "8bbd0459f3ed86ce80bb88f36979710ee48aac8788ece3e31a453baceba69f84"
 
 [[package]]
 name = "mrk-components"
-version = "0.1.0"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72a69938e68195566eebb5070a436827ca782020d2077ebcaf11651ec0103ca9"
 dependencies = [
  "mrk",
 ]
 
 [[package]]
 name = "mrk-ir"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "mrk",
  "mrk-components",

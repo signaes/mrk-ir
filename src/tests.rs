@@ -14,7 +14,7 @@ use mrk::nodes;
 use mrk::AttributeType;
 use mrk::Element;
 use mrk::Node;
-use mrk_components::Component;
+use mrk_components::{Component, Expr, MatchArm, WrappedAttribute};
 
 use crate::{Mrk, ParseError, MAX_PAYLOAD};
 
@@ -1453,4 +1453,184 @@ fn parse_component_root_truncated_after_header() {
     let header = parser.scan_line().expect("header line present");
     let err = parser.parse_component_root(header).unwrap_err();
     assert_eq!(err, ParseError::UnexpectedEof);
+}
+
+// =================================================================
+// 100% coverage tests.
+//
+// Each test below drives a specific uncovered region in encoder.rs,
+// parser.rs, or mrk.rs. They are deliberately minimal so the failure
+// message points at the specific path that lost coverage.
+// =================================================================
+
+/// Encoder cannot losslessly encode `Expr::Raw` because the `.mrk`
+/// wire format reserves `R` for `Node::Raw` in Element IR only (see
+/// `parse_n_unknown_token`). Encoding is a programming-error panic
+/// per the encoder's documented contract.
+#[test]
+#[should_panic(
+    expected = "Expr::Raw has no .mrk wire-format token; resolve it before encoding"
+)]
+fn encode_component_rejects_expr_raw() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Raw("<b>unencoded</b>".into()),
+    };
+    let _ = Mrk::bytes_component(&c);
+}
+
+/// Round-trip `Expr::List` (token `S`).
+#[test]
+fn round_trip_expr_list() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::List(vec![
+            Box::new(Expr::Text("a".into())),
+            Box::new(Expr::Prop("k".into())),
+            Box::new(Expr::Literal(
+                el("span").children(nodes!["nested"]),
+            )),
+        ]),
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip `Expr::Match` (token `M`), covering both the arm-value
+/// length-prefix path and the default expression.
+#[test]
+fn round_trip_expr_match() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Match {
+            key: "role".into(),
+            arms: vec![
+                MatchArm {
+                    value: "admin".into(),
+                    result: Box::new(Expr::Text("A".into())),
+                },
+                MatchArm {
+                    value: "guest".into(),
+                    result: Box::new(Expr::Text("G".into())),
+                },
+            ],
+            default: Box::new(Expr::Prop("role".into())),
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip `Expr::Either` (token `I`): two-way conditional with a
+/// required `otherwise`.
+#[test]
+fn round_trip_expr_either() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Either {
+            condition: "ok".into(),
+            then: Box::new(Expr::Text("yes".into())),
+            otherwise: Box::new(Expr::Text("no".into())),
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip `Expr::Maybe` (token `O`): one-way conditional with no
+/// `otherwise` branch.
+#[test]
+fn round_trip_expr_maybe() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Maybe {
+            condition: "ok".into(),
+            then: Box::new(Expr::Text("yes".into())),
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip `Expr::Map` (token `F`): iteration with an input key
+/// and a body expression.
+#[test]
+fn round_trip_expr_map() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Map {
+            input: "items".into(),
+            body: Box::new(Expr::Text("item".into())),
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip `WrappedAttribute::Dynamic` (token `D`): a runtime
+/// attribute whose value is an `Expr`.
+#[test]
+fn round_trip_w_with_dynamic_attribute() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Wrap {
+            name: "div".into(),
+            attrs: vec![WrappedAttribute::Dynamic(
+                "class".into(),
+                Expr::Text("dynamic".into()),
+            )],
+            body: vec![],
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// Round-trip a `Wrap` carrying a `Static` `KeyValue` attribute (the
+/// `b'A'` arm of `parse_attr`). The existing
+/// `round_trip_w_with_bool_attribute` covers `B`; this covers `A`.
+#[test]
+fn round_trip_w_with_static_keyvalue_attribute() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Wrap {
+            name: "div".into(),
+            attrs: vec![WrappedAttribute::Static(
+                attr("class").value("box"),
+            )],
+            body: vec![],
+        },
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let back = Mrk::from_bytes_component(&bytes).expect("decode");
+    assert_eq!(c, back);
+}
+
+/// `Mrk::from_bytes` on a Component IR payload returns
+/// `ParseError::BadLengthPrefix { line: 1 }`. The caller is expected
+/// to use `Mrk::from_bytes_component` instead.
+#[test]
+fn from_bytes_rejects_component_ir() {
+    let c = Component {
+        name: Cow::Borrowed("rc"),
+        expr: Expr::Prop("k".into()),
+    };
+    let bytes = Mrk::bytes_component(&c);
+    let err = Mrk::from_bytes(&bytes).unwrap_err();
+    assert_eq!(err, ParseError::BadLengthPrefix { line: 1 });
+}
+
+/// `Mrk::from_bytes_component` on an Element IR payload returns
+/// `ParseError::BadLengthPrefix { line: 1 }`.
+#[test]
+fn from_bytes_component_rejects_element_ir() {
+    let bytes = Mrk::bytes(&el("p").children(nodes!["hi"]));
+    let err = Mrk::from_bytes_component(&bytes).unwrap_err();
+    assert_eq!(err, ParseError::BadLengthPrefix { line: 1 });
 }
